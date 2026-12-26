@@ -6,6 +6,7 @@ import dataclasses
 import datetime
 import hashlib
 import json
+import re
 import shutil
 import socket
 import ssl
@@ -155,9 +156,11 @@ def evaluate_dmarc(txts: list[str]) -> CheckResult:
         return CheckResult("EMAIL-DMARC", "Email Auth: DMARC", "GAP", "No _dmarc TXT record published", "Publish v=DMARC1; p=quarantine or p=reject with rua= reporting.")
     rec = recs[0]
     low = rec.lower()
-    if "p=reject" in low:
+    m = re.search(r"(?:^|[;\s])p\s*=\s*(reject|quarantine|none)\b", low)
+    policy = m.group(1) if m else "none"
+    if policy == "reject":
         return CheckResult("EMAIL-DMARC", "Email Auth: DMARC", "PASS", rec)
-    if "p=quarantine" in low:
+    if policy == "quarantine":
         return CheckResult("EMAIL-DMARC", "Email Auth: DMARC", "WARN", rec, "Promote p=quarantine to p=reject after verifying alignment.")
     return CheckResult("EMAIL-DMARC", "Email Auth: DMARC", "WARN", rec, "p=none only monitors; enforce p=quarantine or p=reject.")
 
@@ -171,7 +174,8 @@ def evaluate_headers(code: int | None, hdrs: dict[str, str]) -> CheckResult:
     xcto = hdrs.get("x-content-type-options", "")
     ref = hdrs.get("referrer-policy", "")
     missing = []
-    if not hsts:
+    hsts_m = re.search(r"max-age\s*=\s*(\d+)", hsts, re.I)
+    if not hsts or not hsts_m or int(hsts_m.group(1)) <= 0:
         missing.append("HSTS")
     if not csp:
         missing.append("CSP")
@@ -277,7 +281,21 @@ def audit_domain(
     # 10. security.txt (+ optional OpenPGP WKD)
     sc, _, body = fetch_fn(f"https://{domain}/.well-known/security.txt", "GET")
     if sc == 200 and "contact:" in body.lower():
-        results.append(CheckResult("TRUST-SECTXT", "Disclosure (RFC 9116)", "PASS", "Valid /.well-known/security.txt published"))
+        exp_m = re.search(r"^Expires:\s*(.+)$", body, re.M | re.I)
+        expired = False
+        if exp_m:
+            raw_exp = exp_m.group(1).strip()
+            try:
+                parsed_exp = datetime.datetime.fromisoformat(raw_exp.replace("Z", "+00:00"))
+                if parsed_exp.tzinfo is None:
+                    parsed_exp = parsed_exp.replace(tzinfo=datetime.timezone.utc)
+                expired = parsed_exp <= datetime.datetime.now(datetime.timezone.utc)
+            except ValueError:
+                expired = True
+        if expired:
+            results.append(CheckResult("TRUST-SECTXT", "Disclosure (RFC 9116)", "WARN", "Published /.well-known/security.txt has expired or invalid Expires timestamp", "Renew the RFC 9116 Expires timestamp in /.well-known/security.txt."))
+        else:
+            results.append(CheckResult("TRUST-SECTXT", "Disclosure (RFC 9116)", "PASS", "Valid /.well-known/security.txt published"))
     else:
         results.append(CheckResult("TRUST-SECTXT", "Disclosure (RFC 9116)", "WARN", f"Missing or invalid /.well-known/security.txt (HTTP {sc or 'err'})", "Publish RFC 9116 security.txt with Contact and Expires fields."))
 
