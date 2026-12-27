@@ -1,3 +1,11 @@
+<p align="left">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/SPERIXLABS/.github/main/assets/sperixlabs-lockup-dark.svg">
+    <source media="(prefers-color-scheme: light)" srcset="https://raw.githubusercontent.com/SPERIXLABS/.github/main/assets/sperixlabs-lockup-light.svg">
+    <img alt="SPERIXLABS LTD" src="https://raw.githubusercontent.com/SPERIXLABS/.github/main/assets/sperixlabs-lockup-light.svg" height="36">
+  </picture>
+</p>
+
 # posture-audit
 
 Zero-dependency Python CLI by **[SPERIXLABS LTD](https://sperixlabs.org)** for **100% passive** external security posture auditing of domains—covering TLS transport, HTTP security headers, email authentication (`SPF`, `DKIM`, `DMARC`, `MTA-STS`, `TLSRPT`), `CAA`, `DNSSEC`, RFC 9116 `security.txt`, and OpenPGP `WKD`.
